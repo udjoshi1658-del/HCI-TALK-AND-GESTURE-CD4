@@ -1,5 +1,4 @@
-// Right-hand pinch for dragging; left-hand fist for rotating selected object.
-// Positions remain index-tip-based before and during pinch: no pointer jump.
+
 export const POINTER_SETTINGS = {
   smoothing: 0.42,
   idleSmoothing: 0.10,
