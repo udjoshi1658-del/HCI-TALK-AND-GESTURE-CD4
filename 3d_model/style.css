@@ -1,0 +1,76 @@
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: "Sora", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 15px;
+  background: #060A14;
+  color: #E6ECF7;
+}
+
+canvas { display: block; }
+
+/* The website shows the title, so the editor hides its own when embedded. */
+header { display: none; }
+
+#object-panel {
+  position: absolute;
+  top: 84px;
+  right: 20px;
+  width: 224px;
+  padding: 14px;
+  border: 1px solid #24324D;
+  border-radius: 6px;
+  background: rgba(14, 22, 38, 0.7);
+  backdrop-filter: blur(14px);
+  color: #E6ECF7;
+}
+
+#object-panel h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+#object-panel button,
+#object-panel select {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  padding: 11px 10px;
+  border: 1px solid #24324D;
+  border-radius: 6px;
+  background: #0E1626;
+  color: #E6ECF7;
+  font: inherit;
+  cursor: pointer;
+}
+
+#object-panel button:hover { border-color: #3a4f78; }
+#object-panel button:focus-visible { outline: 2px solid #5CE1E6; outline-offset: 2px; }
+
+#object-panel hr {
+  margin: 14px 0;
+  border: 0;
+  border-top: 1px solid #24324D;
+}
+
+#swatches {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+#swatches button {
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+}
+
+#more-controls { margin-top: 12px; }
+#more-controls summary { cursor: pointer; color: #8795B0; font-size: 14px; }
+#edit-toolbar { margin-top: 6px; }
+#edit-toolbar label { display: block; margin-top: 10px; color: #8795B0; font-size: 14px; }
