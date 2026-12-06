@@ -12,6 +12,7 @@ const VALID_ACTIONS = [
   "grab", "drag", "release", "gesture", "rotation-start", "rotate-gesture", "rotation-end",
   "add", "delete", "clear", "reset", "deselect",
   "zoom-start", "zoom", "zoom-end", "scale-start", "scale-drag", "scale-end", "revert",
+  "pause", "resume",
 ];
 
 let nextId = 1;

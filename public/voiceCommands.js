@@ -1,25 +1,44 @@
 import { COMMAND_DEFAULTS as D } from './commandBus.js';
 
-// The editor's furniture types. Synonyms map to one type.
+// The editor's furniture types. Synonyms and common mishearings map to one type.
 export const OBJECT_ALIASES = Object.freeze({
-  sofa: 'sofa', couch: 'sofa', settee: 'sofa',
-  table: 'table',
-  lamp: 'lamp',
+  sofa: 'sofa', couch: 'sofa', settee: 'sofa', soda: 'sofa', sofar: 'sofa',
+  table: 'table', cable: 'table', stable: 'table',
+  lamp: 'lamp', lamb: 'lamp', lap: 'lamp',
 });
 const NUMBER_WORDS = Object.freeze({
-  one: 1, two: 2, three: 3, four: 4, five: 5,
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5,
   six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50,
+  sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100,
+  half: 0.5, quarter: 0.25,
 });
+const TENS = Object.freeze(['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']);
+const ONES = Object.freeze(['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']);
+
 export const COLOR_HEX = Object.freeze({
   red: '#c94f4f', blue: '#326b96', green: '#50865b', yellow: '#e7bc46',
   white: '#eeeeee', black: '#303030', purple: '#8559a5', orange: '#d78338',
   brown: '#654321',
 });
+
+// Spoken direction words and the direction they mean.
+const DIRECTIONS = Object.freeze({
+  left: 'left', right: 'right', write: 'right', rite: 'right',
+  up: 'up', down: 'down',
+  forward: 'forward', closer: 'forward', nearer: 'forward',
+  backward: 'backward', back: 'backward', further: 'backward', farther: 'backward', away: 'backward',
+});
+
 export const EXAMPLE_COMMANDS = Object.freeze([
   'select sofa', 'select lamp', 'select table',
   'add sofa', 'add lamp', 'delete table',
-  'rotate right', 'change color to purple', 'make bigger',
-  'move left', 'delete selected', 'undo',
+  'move left two', 'move the lamp right 1.5', 'move closer',
+  'rotate right 45', 'rotate left',
+  'make bigger', 'make it 50 percent bigger', 'make smaller by 20 percent',
+  'change color to purple',
+  'deselect', 'delete selected', 'undo',
+  'pause', 'resume',
 ]);
 
 export function normalizeSpeech(text) {
@@ -28,39 +47,74 @@ export function normalizeSpeech(text) {
     .replace(/colour/g, 'color')
     .replace(/\bbackwards\b/g, 'backward')
     .replace(/\bforwards\b/g, 'forward')
+    .replace(/(\d)\s*(?:\.|point)\s*(\d)/g, '$1pt$2')
+    .replace(/(\d)\s*%/g, '$1 percent')
     .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\b(?:hey|um|uh|please|could|would|you|can|kindly|the|a|an|this|that|object|shape|now|for|me)\b/g, ' ')
+    .replace(/\b(?:hey|um|uh|please|could|would|you|can|kindly|the|a|an|this|that|object|shape|now|for|me|by|to|towards|toward|of)\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-// Returns { type, name }, for example { type: 'sofa', name: 'sofa_2' }, or null.
-function extractTarget(text) {
-  const words = text.split(' ');
+// Reads a spoken or typed number from one token, or two ("forty five").
+function numberAt(words, i) {
+  const word = words[i];
+  if (word === undefined) return null;
 
+  if (/^\d+pt\d+$/.test(word)) return { value: Number(word.replace('pt', '.')), length: 1 };
+  if (/^\d+$/.test(word)) return { value: Number(word), length: 1 };
+
+  if (TENS.includes(word) && ONES.includes(words[i + 1])) {
+    return { value: NUMBER_WORDS[word] + NUMBER_WORDS[words[i + 1]], length: 2 };
+  }
+  if (Object.hasOwn(NUMBER_WORDS, word)) return { value: NUMBER_WORDS[word], length: 1 };
+  return null;
+}
+
+// Returns { type, name, start, end }, for example sofa two -> name "sofa_2", or null.
+function extractTarget(words) {
   for (let i = 0; i < words.length; i++) {
     if (!Object.hasOwn(OBJECT_ALIASES, words[i])) continue;
 
     const type = OBJECT_ALIASES[words[i]];
-    const next = words[i + 1];
+    let end = i + 1;
     let number = 1;
+    const next = numberAt(words, i + 1);
 
-    if (next && /^\d+$/.test(next)) number = Number(next);
-    else if (next && Object.hasOwn(NUMBER_WORDS, next)) number = NUMBER_WORDS[next];
+    if (next && Number.isInteger(next.value) && next.value >= 1 && next.value <= 9 && next.length === 1) {
+      number = next.value;
+      end = i + 2;
+    }
 
-    return { type, name: number > 1 ? `${type}_${number}` : type };
+    return { type, name: number > 1 ? `${type}_${number}` : type, start: i, end };
   }
 
   return null;
 }
 
+// First number in the remaining words, or null.
+function findAmount(words) {
+  for (let i = 0; i < words.length; i++) {
+    const found = numberAt(words, i);
+    if (found) return found.value;
+  }
+  return null;
+}
+
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
 export function parseVoiceCommand(input) {
   const text = normalizeSpeech(input);
   if (!text) return null;
-  const target = extractTarget(text);
 
-  if (/^(undo|go back|revert|undo last|undo change)$/.test(text)) return { action: 'undo' };
-  if (/^(deselect|select none|unselect)$/.test(text)) return { action: 'deselect' };
+  const words = text.split(' ');
+  const target = extractTarget(words);
+  const rest = target ? [...words.slice(0, target.start), ...words.slice(target.end)] : words;
+  const withTarget = target ? { target: target.name } : {};
+
+  if (/^(undo|go back|revert|undo last|undo change|undo that)$/.test(text)) return { action: 'undo' };
+  if (/^(deselect|select none|select nothing|unselect|clear selection|deselect all)$/.test(text)) return { action: 'deselect' };
+  if (/^(pause|pause gestures|pause tracking|stop gestures|freeze)$/.test(text)) return { action: 'pause' };
+  if (/^(resume|resume gestures|resume tracking|continue|unpause|start gestures)$/.test(text)) return { action: 'resume' };
 
   // Adding always uses the plain type: "add sofa" creates the next sofa.
   if (/^(?:add|create|insert|spawn|put|place|show|make new|create new|add new)\b/.test(text) && target) {
@@ -78,45 +132,55 @@ export function parseVoiceCommand(input) {
   }
 
   if (/^(?:make|scale|increase|decrease|resize|enlarge|shrink)\b/.test(text)) {
-    if (/\b(?:bigger|larger|increase|enlarge|grow|up)\b/.test(text)) {
-      return { action: 'scale', factor: D.scaleUpFactor, ...(target ? { target: target.name } : {}) };
+    const bigger = /\b(?:bigger|larger|increase|enlarge|grow|up)\b/.test(text);
+    const smaller = /\b(?:smaller|decrease|shrink|reduce|down)\b/.test(text);
+
+    if (bigger || smaller) {
+      const amount = findAmount(rest.filter((w) => w !== 'make'));
+      const percent = /\bpercent\b/.test(text) && amount !== null;
+
+      let factor = bigger ? D.scaleUpFactor : D.scaleDownFactor;
+      if (percent) {
+        const p = clamp(amount, 1, 300) / 100;
+        factor = bigger ? 1 + p : Math.max(0.1, 1 - p);
+      }
+      return { action: 'scale', factor, ...withTarget };
     }
-    if (/\b(?:smaller|decrease|shrink|reduce|down)\b/.test(text)) {
-      return { action: 'scale', factor: D.scaleDownFactor, ...(target ? { target: target.name } : {}) };
-    }
+    if (/\b(?:double|twice)\b/.test(text)) return { action: 'scale', factor: 2, ...withTarget };
   }
 
   if (/^(?:change|set|paint|recolor|color|turn)\b/.test(text)) {
-    const color = text.split(' ').find((word) => Object.hasOwn(COLOR_HEX, word));
+    const color = words.find((word) => Object.hasOwn(COLOR_HEX, word));
     if (color) {
-      return { action: 'recolor', color, hex: COLOR_HEX[color], ...(target ? { target: target.name } : {}) };
+      return { action: 'recolor', color, hex: COLOR_HEX[color], ...withTarget };
     }
   }
 
-  if (/^(?:move|shift|slide|go|nudge)\b/.test(text)) {
-    const direction = text.split(' ').find((x) =>
-      ['left', 'right', 'up', 'down', 'forward', 'backward', 'back'].includes(x));
-    if (direction) {
+  if (/^(?:move|shift|slide|go|nudge|push|pull)\b/.test(text)) {
+    const word = rest.find((x) => Object.hasOwn(DIRECTIONS, x));
+    if (word) {
+      const amount = findAmount(rest);
       return {
         action: 'move',
-        direction: direction === 'back' ? 'backward' : direction,
-        amount: D.moveAmount,
-        ...(target ? { target: target.name } : {}),
+        direction: DIRECTIONS[word],
+        amount: amount === null ? D.moveAmount : clamp(amount, 0.1, 8),
+        ...withTarget,
       };
     }
   }
 
   if (/^(?:rotate|spin|turn)\b/.test(text)) {
-    const direction = text.split(' ').find((x) =>
-      ['left', 'right', 'clockwise', 'counterclockwise', 'anticlockwise'].includes(x));
+    const direction = rest.find((x) =>
+      ['left', 'right', 'clockwise', 'counterclockwise', 'anticlockwise', 'write', 'rite'].includes(x));
     if (direction) {
       const left = direction === 'left' || direction === 'counterclockwise' || direction === 'anticlockwise';
+      const amount = findAmount(rest);
       return {
         action: 'rotate',
         axis: 'y',
         direction: left ? 'left' : 'right',
-        angle: D.rotateDegrees,
-        ...(target ? { target: target.name } : {}),
+        angle: amount === null ? D.rotateDegrees : clamp(amount, 1, 360),
+        ...withTarget,
       };
     }
   }

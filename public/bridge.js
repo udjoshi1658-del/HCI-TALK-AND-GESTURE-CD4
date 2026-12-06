@@ -1,20 +1,20 @@
 // Bridge between the Talk & Gesture controls and the embedded 3D editor.
+//
+// Right hand: aim with the palm, pinch to select and grab, move to drag.
+//   left/right = X, hand toward/away from the webcam = depth (Z), up/down = height (Y).
+// Pinch on empty space (a quick tap) deselects. A quick pinch over Add, Delete
+// or Undo presses that button. There is no double pinch.
 const frame = document.getElementById('editor-frame');
 const mount = document.getElementById('threejs-mount');
 
 // ---- Tuning ----
-const DRAG_STEP = 0.03;
-const MOVE_AMOUNT = 0.15;
-const DRAG_START_DELAY_MS = 200;
 const ROT_STEP = 0.04;
 const ROT_DEGREES = 15;
 const ORBIT_SPEED = 3;
-const SCALE_STEP = 0.04;
-const SCALE_FACTOR = 1.06;
 const MAX_STEPS = 3;
 const CURSOR_MARGIN = 0.12;
 const TAP_MAX_MS = 700;
-const DOUBLE_PINCH_GAP_MS = 900;
+const TAP_MAX_TRAVEL = 0.05;   // cursor travel (0-1) still counted as a tap
 const RING_MIN = 16;   // ring size in px when fully pinched
 const RING_MAX = 46;   // ring size in px with an open hand
 const DIR = { left: 'left', right: 'right', away: 'backward', toward: 'forward' };
@@ -32,22 +32,14 @@ style.textContent = `
   border-radius:50%;background:#5CE1E6;transition:background .15s}
 #gesture-cursor.over{border-color:#E6ECF7;box-shadow:0 0 16px rgba(230,236,247,.6)}
 #gesture-cursor.over::after{background:#E6ECF7}
-#gesture-cursor.down{background:rgba(92,225,230,.25)}
-#gesture-cursor.snap{border-color:#FFB347;background:rgba(255,179,71,.25);box-shadow:0 0 22px rgba(255,179,71,.85)}
-#gesture-cursor.snap::after{background:#FFB347}
+#gesture-cursor.down{background:rgba(92,225,230,.25);border-color:#22c55e;box-shadow:0 0 18px rgba(34,197,94,.7)}
+#gesture-cursor.down::after{background:#22c55e}
 `;
 document.head.appendChild(style);
 
 const cursor = document.createElement('div');
 cursor.id = 'gesture-cursor';
 if (mount) mount.appendChild(cursor);
-
-let snapTimer = null;
-function snapCursor() {
-  cursor.classList.add('snap');
-  clearTimeout(snapTimer);
-  snapTimer = setTimeout(() => cursor.classList.remove('snap'), 350);
-}
 
 // The ring tightens as the pinch ratio drops.
 window.addEventListener('editor:pinch', (event) => {
@@ -129,33 +121,41 @@ function setUiHover(btn) {
 
 // ---- Selection status ----
 let selected = null;
-let carrying = false; // a newly added object follows the fingertip until the next double pinch
-
-function flash(message) {
-  feedback(message);
-}
+let paused = false;
 
 window.addEventListener('message', (event) => {
   if (event.origin !== window.location.origin) return;
   const data = event.data;
   if (!data || data.type !== 'editor-selection') return;
   selected = data.name || null;
-  if (!selected) carrying = false;
   if (selected) {
     cursor.classList.remove('over');
-    editorCall('clearHover');
-    feedback(`Selected ${prettyName(selected)}. Pinch and move to reposition it, or double pinch to release.`);
+    feedback(`Selected ${prettyName(selected)}. Pinch it and move your hand to reposition it.`);
   } else {
     feedback('Nothing selected.');
   }
 });
+
+// ---- Pause: lets the arm rest while the microphone stays on ----
+function setPaused(value) {
+  paused = value;
+  if (paused) {
+    abortGrab();
+    cursor.style.display = 'none';
+    setUiHover(null);
+    editorCall('clearHover');
+    feedback('Gestures paused. Say "resume" to continue.');
+  } else {
+    feedback('Gestures resumed.');
+  }
+}
 
 // ---- Cursor and hover ----
 let lastCursor = { nx: 0.5, ny: 0.5 };
 
 window.addEventListener('editor:pointer', (event) => {
   const p = event.detail;
-  if (!p || !p.visible) {
+  if (paused || !p || !p.visible) {
     cursor.style.display = 'none';
     cursor.classList.remove('over', 'down');
     setUiHover(null);
@@ -172,12 +172,7 @@ window.addEventListener('editor:pointer', (event) => {
   cursor.style.left = `${rect.left - mountRect.left + nx * rect.width}px`;
   cursor.style.top = `${rect.top - mountRect.top + ny * rect.height}px`;
 
-  if (carrying) {
-    setUiHover(null);
-    cursor.classList.add('over');
-    editorCall('placeSelectedAt', nx, ny);
-    return;
-  }
+  if (grabInfo) return;   // while pinching, the grabbed object is the focus
 
   const btn = uiTargetAt(nx, ny);
   setUiHover(btn);
@@ -185,8 +180,6 @@ window.addEventListener('editor:pointer', (event) => {
   if (btn) {
     cursor.classList.add('over');
     editorCall('clearHover');
-  } else if (selected) {
-    cursor.classList.remove('over');
   } else {
     const hovered = editorCall('setHover', nx, ny);
     cursor.classList.toggle('over', Boolean(hovered));
@@ -195,12 +188,7 @@ window.addEventListener('editor:pointer', (event) => {
 
 // ---- Gesture state ----
 let grabInfo = null;
-let dragging = false;
-let dragX = 0;
-let dragY = 0;
 let rotX = 0;
-let scaleAcc = 0;
-let lastTapReleaseAt = -Infinity;
 
 function stepAxis(acc, step, onStep) {
   let n = 0;
@@ -216,46 +204,21 @@ function stepAxis(acc, step, onStep) {
 function pressButton(btn) {
   const label = (btn.textContent || '').trim().replace(/^\+\s*/, '');
   btn.click();
-
-  if (btn.dataset && btn.dataset.add) {
-    if (editorCall('placeSelectedAt', lastCursor.nx, lastCursor.ny)) {
-      carrying = true;
-      flash(`${label} added. Move your hand to position it, then double pinch to place it.`);
-    } else {
-      flash(`${label} added.`);
-    }
-  } else {
-    flash(`${label} done.`);
-  }
+  feedback(btn.dataset && btn.dataset.add ? `${label} added.` : `${label} done.`);
 }
 
-function handleDoublePinch(info) {
-  snapCursor();
-
-  if (carrying) {
-    carrying = false;
-    flash('Object placed. Double pinch again to release the selection.');
-    return;
-  }
-
-  const btn = uiTargetAt(info.nx, info.ny);
-  if (btn) {
-    pressButton(btn);
-    return;
-  }
-
-  const w = frame && frame.contentWindow;
-  if (!w || typeof w.gestureSelectAt !== 'function') {
-    flash('The 3D editor needs the latest build before gestures can select objects.');
-    return;
-  }
-  if (selected) {
-    w.gestureDeselect();
-    return;
-  }
-  const name = w.gestureSelectAt(info.nx, info.ny);
-  if (!name) flash('No object under the cursor. Point at an object and try again.');
+function abortGrab() {
+  if (grabInfo && grabInfo.mode === 'object') editorCall('gestureDragEnd');
+  grabInfo = null;
+  cursor.classList.remove('down');
 }
+
+// Three-axis movement from the pinched hand (see pointer.js).
+window.addEventListener('editor:drag3d', (event) => {
+  if (paused || !grabInfo || grabInfo.mode !== 'object') return;
+  const d = event.detail;
+  editorCall('gestureDragTo', d.right, d.up, d.away);
+});
 
 window.addEventListener('editor:command', (e) => {
   const c = e.detail;
@@ -276,10 +239,12 @@ window.addEventListener('editor:command', (e) => {
       selectTarget(c);
       send({ action: 'move', direction: c.direction, amount: c.amount });
       break;
-    case 'rotate':
+    case 'rotate': {
       selectTarget(c);
-      send({ action: 'rotate', amount: c.direction === 'left' ? ROT_DEGREES : -ROT_DEGREES });
+      const angle = Number.isFinite(c.angle) ? c.angle : ROT_DEGREES;
+      send({ action: 'rotate', amount: c.direction === 'left' ? angle : -angle });
       break;
+    }
     case 'scale':
       selectTarget(c);
       send({ action: 'scale', amount: c.factor });
@@ -294,51 +259,59 @@ window.addEventListener('editor:command', (e) => {
     case 'deselect':
       editorCall('gestureDeselect');
       break;
+    case 'pause':
+      setPaused(true);
+      break;
+    case 'resume':
+      setPaused(false);
+      break;
 
-    // ---- Right hand: pinch to move, double pinch to select, press or release ----
+    // ---- Right hand: pinch to select and move, tap to press or deselect ----
     case 'grab': {
+      if (paused) break;
       const { nx, ny } = toEditorSpace(c.x, c.y);
-      grabInfo = { t: performance.now(), nx, ny, moved: false };
-      dragging = false;
-      dragX = 0;
-      dragY = 0;
+      grabInfo = { t: performance.now(), nx, ny, mode: 'empty', name: null, btn: null };
       cursor.classList.add('down');
+
+      const btn = uiTargetAt(nx, ny);
+      if (btn) {
+        grabInfo.mode = 'ui';
+        grabInfo.btn = btn;
+        break;
+      }
+
+      const name = editorCall('gesturePickAt', nx, ny);
+      if (name) {
+        grabInfo.mode = 'object';
+        grabInfo.name = name;
+        editorCall('gestureDragStart', name);
+      }
       break;
     }
-    case 'drag': {
-      if (!selected || !grabInfo || carrying) break;
-      if (performance.now() - grabInfo.t < DRAG_START_DELAY_MS) break;
-      dragging = true;
-      dragX += c.dx;
-      dragY += c.dy;
-      dragX = stepAxis(dragX, DRAG_STEP, (s) => {
-        grabInfo.moved = true;
-        send({ action: 'move', direction: s > 0 ? DIR.right : DIR.left, amount: MOVE_AMOUNT });
-      });
-      dragY = stepAxis(dragY, DRAG_STEP, (s) => {
-        grabInfo.moved = true;
-        send({ action: 'move', direction: s > 0 ? DIR.toward : DIR.away, amount: MOVE_AMOUNT });
-      });
+    case 'drag':
+      // Movement arrives as 'editor:drag3d' events, which include depth and height.
       break;
-    }
     case 'release': {
       cursor.classList.remove('down');
-      dragging = false;
       const info = grabInfo;
       grabInfo = null;
-      dragX = 0;
-      dragY = 0;
+      if (!info) break;
+
+      if (info.mode === 'object') {
+        const result = editorCall('gestureDragEnd');
+        if (result && result.message) feedback(result.message, result.ok !== false);
+        break;
+      }
+
       const deliberate = c.reason === 'pinch_end' || c.reason === 'open_palm';
-      if (info && deliberate && !info.moved) {
-        const now = performance.now();
-        if (now - info.t <= TAP_MAX_MS) {
-          if (info.t - lastTapReleaseAt <= DOUBLE_PINCH_GAP_MS) {
-            lastTapReleaseAt = -Infinity;
-            handleDoublePinch(info);
-          } else {
-            lastTapReleaseAt = now;
-          }
-        }
+      const quick = performance.now() - info.t <= TAP_MAX_MS;
+      const travel = Math.hypot(lastCursor.nx - info.nx, lastCursor.ny - info.ny);
+      if (!deliberate || !quick || travel > TAP_MAX_TRAVEL) break;
+
+      if (info.mode === 'ui') {
+        if (uiTargetAt(lastCursor.nx, lastCursor.ny) === info.btn) pressButton(info.btn);
+      } else if (selected) {
+        editorCall('gestureDeselect');
       }
       break;
     }
@@ -348,6 +321,7 @@ window.addEventListener('editor:command', (e) => {
       rotX = 0;
       break;
     case 'rotate-gesture':
+      if (paused) break;
       if (selected) {
         rotX += c.dx;
         rotX = stepAxis(rotX, ROT_STEP, (s) =>
@@ -360,31 +334,18 @@ window.addEventListener('editor:command', (e) => {
       rotX = 0;
       break;
 
-    // ---- Left hand: pinch and move up or down resizes the selected object ----
-    case 'scale-start':
-      scaleAcc = 0;
-      break;
-    case 'scale-drag':
-      if (!selected) break;
-      scaleAcc += -c.dy;
-      scaleAcc = stepAxis(scaleAcc, SCALE_STEP, (s) =>
-        send({ action: 'scale', amount: s > 0 ? SCALE_FACTOR : 1 / SCALE_FACTOR }));
-      break;
-    case 'scale-end':
-      scaleAcc = 0;
-      break;
-
     // ---- Both open palms: zoom the view ----
     case 'zoom':
-      editorCall('zoomBy', c.factor);
+      if (!paused) editorCall('zoomBy', c.factor);
       break;
 
     // ---- Thumbs up: restore the object to where it was when selected ----
     case 'revert':
+      if (paused) break;
       if (!selected) {
-        flash('No object selected.');
+        feedback('No object selected.');
       } else if (editorCall('revertSelected')) {
-        flash(`${prettyName(selected)} restored to its original position.`);
+        feedback(`${prettyName(selected)} restored to its original position.`);
       }
       break;
 

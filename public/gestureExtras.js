@@ -1,14 +1,12 @@
-// Extra hand gestures: left pinch (resize), both open palms (zoom), thumbs up (restore).
+// Extra hand gestures: both open palms (zoom) and thumbs up (restore).
+// Resizing is done by voice ("make it 50 percent bigger"), not by a second pinch.
 import { dispatchCommand } from './commandBus.js';
-import { GesturePointer } from './pointer.js';
 
 const ZOOM_ARM_MS = 300;        // both palms must stay open this long before zoom starts
 const ZOOM_DEADBAND = 0.004;    // ignore tiny changes in hand distance
 const THUMB_HOLD_MS = 450;      // hold thumbs up this long to restore
 const THUMB_COOLDOWN_MS = 1500; // minimum time between restores
 const THUMB_MIN_CONFIDENCE = 0.7;
-
-const sensitivitySlider = document.getElementById('sensitivity');
 
 function palmCenter(lm) {
   const ids = [0, 5, 9, 13, 17];
@@ -23,13 +21,6 @@ function palmDistance(a, b, aspect) {
   const q = palmCenter(b);
   return Math.hypot((p.x - q.x) * aspect, p.y - q.y);
 }
-
-// Left-hand pinch and vertical movement resizes the selected object.
-const leftPointer = new GesturePointer({
-  onGrab: () => dispatchCommand({ action: 'scale-start', source: 'gesture' }),
-  onDrag: ({ dy }) => dispatchCommand({ action: 'scale-drag', dy, source: 'gesture' }),
-  onRelease: ({ reason }) => dispatchCommand({ action: 'scale-end', reason, source: 'gesture' })
-});
 
 let zoomArmedAt = null;
 let zoomActive = false;
@@ -97,14 +88,11 @@ function updateThumbs({ hands, now }) {
 
 window.addEventListener('editor:hands', (event) => {
   const detail = event.detail;
-  if (sensitivitySlider) leftPointer.settings.sensitivity = Number(sensitivitySlider.value) || 1;
-  leftPointer.update(detail.left, detail.leftGesture, detail.now);
   updateZoom(detail);
   updateThumbs(detail);
 });
 
 window.addEventListener('editor:hands-reset', () => {
-  leftPointer.reset();
   endZoom();
   thumbSince = null;
   thumbFired = false;
