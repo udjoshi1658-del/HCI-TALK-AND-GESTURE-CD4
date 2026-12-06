@@ -1,0 +1,7 @@
+{
+  "name": "hci-talk-and-gesture-cd4",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public"
+  }
+}
