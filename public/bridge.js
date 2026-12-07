@@ -1,27 +1,17 @@
-// Bridge between the Talk & Gesture controls and the embedded 3D editor.
-//
-// Right hand: aim with the palm, pinch to select and grab, move to drag.
-//   left/right = X, hand toward/away from the webcam = depth (Z), up/down = height (Y).
-// Pinch on empty space (a quick tap) deselects. A quick pinch over Add, Delete
-// or Undo presses that button. There is no double pinch.
 const frame = document.getElementById('editor-frame');
 const mount = document.getElementById('threejs-mount');
 
-// ---- Tuning ----
 const ROT_STEP = 0.04;
 const ROT_DEGREES = 15;
 const ORBIT_SPEED = 3;
 const MAX_STEPS = 3;
 const CURSOR_MARGIN = 0.12;
 const TAP_MAX_MS = 700;
-const TAP_MAX_TRAVEL = 0.05;   // cursor travel (0-1) still counted as a tap
-const RING_MIN = 16;   // ring size in px when fully pinched
-const RING_MAX = 46;   // ring size in px with an open hand
-const DIR = { left: 'left', right: 'right', away: 'backward', toward: 'forward' };
-// The finger cursor may only press these editor buttons.
+const TAP_MAX_TRAVEL = 0.05;
+const RING_MIN = 16;
+const RING_MAX = 46;
 const UI_SELECTOR = '[data-add], #delete-object, #undo-action';
 
-// ---- Cursor ----
 const style = document.createElement('style');
 style.textContent = `
 #gesture-cursor{position:absolute;left:0;top:0;width:var(--ring,40px);height:var(--ring,40px);border-radius:50%;
@@ -41,7 +31,6 @@ const cursor = document.createElement('div');
 cursor.id = 'gesture-cursor';
 if (mount) mount.appendChild(cursor);
 
-// The ring tightens as the pinch ratio drops.
 window.addEventListener('editor:pinch', (event) => {
   const ratio = event.detail ? event.detail.ratio : null;
   if (ratio == null || !Number.isFinite(ratio)) {
@@ -52,7 +41,6 @@ window.addEventListener('editor:pinch', (event) => {
   cursor.style.setProperty('--ring', `${Math.round(RING_MIN + t * (RING_MAX - RING_MIN))}px`);
 });
 
-// ---- Helpers ----
 const clamp01 = (n) => Math.max(0, Math.min(1, n));
 
 function toEditorSpace(x, y) {
@@ -88,7 +76,6 @@ function prettyName(name) {
   return String(name).replace(/_(\d+)$/, ' $1').replace(/^./, (ch) => ch.toUpperCase());
 }
 
-// ---- Editor buttons under the cursor (only Add, Delete selected, Undo) ----
 let uiHover = null;
 
 function ensureFrameStyle(doc) {
@@ -119,7 +106,6 @@ function setUiHover(btn) {
   if (btn) btn.classList.add('gesture-hover');
 }
 
-// ---- Selection status ----
 let selected = null;
 let paused = false;
 
@@ -136,7 +122,6 @@ window.addEventListener('message', (event) => {
   }
 });
 
-// ---- Pause: lets the arm rest while the microphone stays on ----
 function setPaused(value) {
   paused = value;
   if (paused) {
@@ -150,7 +135,6 @@ function setPaused(value) {
   }
 }
 
-// ---- Cursor and hover ----
 let lastCursor = { nx: 0.5, ny: 0.5 };
 
 window.addEventListener('editor:pointer', (event) => {
@@ -172,7 +156,7 @@ window.addEventListener('editor:pointer', (event) => {
   cursor.style.left = `${rect.left - mountRect.left + nx * rect.width}px`;
   cursor.style.top = `${rect.top - mountRect.top + ny * rect.height}px`;
 
-  if (grabInfo) return;   // while pinching, the grabbed object is the focus
+  if (grabInfo) return;
 
   const btn = uiTargetAt(nx, ny);
   setUiHover(btn);
@@ -186,7 +170,6 @@ window.addEventListener('editor:pointer', (event) => {
   }
 });
 
-// ---- Gesture state ----
 let grabInfo = null;
 let rotX = 0;
 
@@ -213,7 +196,6 @@ function abortGrab() {
   cursor.classList.remove('down');
 }
 
-// Three-axis movement from the pinched hand (see pointer.js).
 window.addEventListener('editor:drag3d', (event) => {
   if (paused || !grabInfo || grabInfo.mode !== 'object') return;
   const d = event.detail;
@@ -223,7 +205,6 @@ window.addEventListener('editor:drag3d', (event) => {
 window.addEventListener('editor:command', (e) => {
   const c = e.detail;
   switch (c.action) {
-    // ---- Voice, typed and menu commands ----
     case 'add':
       if (c.target && send({ action: 'add', type: c.target })) feedback(`Added ${prettyName(c.target)}`);
       break;
@@ -266,7 +247,6 @@ window.addEventListener('editor:command', (e) => {
       setPaused(false);
       break;
 
-    // ---- Right hand: pinch to select and move, tap to press or deselect ----
     case 'grab': {
       if (paused) break;
       const { nx, ny } = toEditorSpace(c.x, c.y);
@@ -285,11 +265,12 @@ window.addEventListener('editor:command', (e) => {
         grabInfo.mode = 'object';
         grabInfo.name = name;
         editorCall('gestureDragStart', name);
+      } else if (selected) {
+        editorCall('gestureDeselect');
       }
       break;
     }
     case 'drag':
-      // Movement arrives as 'editor:drag3d' events, which include depth and height.
       break;
     case 'release': {
       cursor.classList.remove('down');
@@ -303,20 +284,18 @@ window.addEventListener('editor:command', (e) => {
         break;
       }
 
-      const deliberate = c.reason === 'pinch_end' || c.reason === 'open_palm';
-      const quick = performance.now() - info.t <= TAP_MAX_MS;
-      const travel = Math.hypot(lastCursor.nx - info.nx, lastCursor.ny - info.ny);
-      if (!deliberate || !quick || travel > TAP_MAX_TRAVEL) break;
-
       if (info.mode === 'ui') {
-        if (uiTargetAt(lastCursor.nx, lastCursor.ny) === info.btn) pressButton(info.btn);
-      } else if (selected) {
-        editorCall('gestureDeselect');
+        const deliberate = c.reason === 'pinch_end' || c.reason === 'open_palm';
+        const quick = performance.now() - info.t <= TAP_MAX_MS;
+        const travel = Math.hypot(lastCursor.nx - info.nx, lastCursor.ny - info.ny);
+        if (deliberate && quick && travel <= TAP_MAX_TRAVEL &&
+            uiTargetAt(lastCursor.nx, lastCursor.ny) === info.btn) {
+          pressButton(info.btn);
+        }
       }
       break;
     }
 
-    // ---- Left hand: fist rotates the object, or orbits the view when nothing is selected ----
     case 'rotation-start':
       rotX = 0;
       break;
@@ -334,12 +313,10 @@ window.addEventListener('editor:command', (e) => {
       rotX = 0;
       break;
 
-    // ---- Both open palms: zoom the view ----
     case 'zoom':
       if (!paused) editorCall('zoomBy', c.factor);
       break;
 
-    // ---- Thumbs up: restore the object to where it was when selected ----
     case 'revert':
       if (paused) break;
       if (!selected) {
