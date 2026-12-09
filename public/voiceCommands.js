@@ -1,6 +1,5 @@
 import { COMMAND_DEFAULTS as D } from './commandBus.js';
 
-// The editor's furniture types. Synonyms and common mishearings map to one type.
 export const OBJECT_ALIASES = Object.freeze({
   sofa: 'sofa', couch: 'sofa', settee: 'sofa', soda: 'sofa', sofar: 'sofa',
   table: 'table', cable: 'table', stable: 'table',
@@ -22,7 +21,6 @@ export const COLOR_HEX = Object.freeze({
   brown: '#654321',
 });
 
-// Spoken direction words and the direction they mean.
 const DIRECTIONS = Object.freeze({
   left: 'left', right: 'right', write: 'right', rite: 'right',
   up: 'up', down: 'down',
@@ -34,7 +32,7 @@ export const EXAMPLE_COMMANDS = Object.freeze([
   'select sofa', 'select lamp', 'select table',
   'add sofa', 'add lamp', 'delete table',
   'move left two', 'move the lamp right 1.5', 'move closer',
-  'rotate right 45', 'rotate left',
+  'rotate right 45', 'rotate 90 degrees', 'rotate left',
   'make bigger', 'make it 50 percent bigger', 'make smaller by 20 percent',
   'change color to purple',
   'deselect', 'delete selected', 'undo',
@@ -55,13 +53,21 @@ export function normalizeSpeech(text) {
     .trim();
 }
 
-// Reads a spoken or typed number from one token, or two ("forty five").
 function numberAt(words, i) {
   const word = words[i];
   if (word === undefined) return null;
 
   if (/^\d+pt\d+$/.test(word)) return { value: Number(word.replace('pt', '.')), length: 1 };
   if (/^\d+$/.test(word)) return { value: Number(word), length: 1 };
+
+  const hundreds = word === 'hundred' ? 1
+    : (ONES.includes(word) && words[i + 1] === 'hundred' ? NUMBER_WORDS[word] : 0);
+  if (hundreds) {
+    const used = word === 'hundred' ? 1 : 2;
+    const tail = numberAt(words, i + used);
+    const extra = tail && Number.isInteger(tail.value) && tail.value < 100 ? tail : null;
+    return { value: hundreds * 100 + (extra ? extra.value : 0), length: used + (extra ? extra.length : 0) };
+  }
 
   if (TENS.includes(word) && ONES.includes(words[i + 1])) {
     return { value: NUMBER_WORDS[word] + NUMBER_WORDS[words[i + 1]], length: 2 };
@@ -70,7 +76,6 @@ function numberAt(words, i) {
   return null;
 }
 
-// Returns { type, name, start, end }, for example sofa two -> name "sofa_2", or null.
 function extractTarget(words) {
   for (let i = 0; i < words.length; i++) {
     if (!Object.hasOwn(OBJECT_ALIASES, words[i])) continue;
@@ -91,7 +96,6 @@ function extractTarget(words) {
   return null;
 }
 
-// First number in the remaining words, or null.
 function findAmount(words) {
   for (let i = 0; i < words.length; i++) {
     const found = numberAt(words, i);
@@ -116,7 +120,6 @@ export function parseVoiceCommand(input) {
   if (/^(pause|pause gestures|pause tracking|stop gestures|freeze)$/.test(text)) return { action: 'pause' };
   if (/^(resume|resume gestures|resume tracking|continue|unpause|start gestures)$/.test(text)) return { action: 'resume' };
 
-  // Adding always uses the plain type: "add sofa" creates the next sofa.
   if (/^(?:add|create|insert|spawn|put|place|show|make new|create new|add new)\b/.test(text) && target) {
     return { action: 'add', target: target.type };
   }
@@ -172,9 +175,9 @@ export function parseVoiceCommand(input) {
   if (/^(?:rotate|spin|turn)\b/.test(text)) {
     const direction = rest.find((x) =>
       ['left', 'right', 'clockwise', 'counterclockwise', 'anticlockwise', 'write', 'rite'].includes(x));
-    if (direction) {
+    const amount = findAmount(rest);
+    if (direction || amount !== null) {
       const left = direction === 'left' || direction === 'counterclockwise' || direction === 'anticlockwise';
-      const amount = findAmount(rest);
       return {
         action: 'rotate',
         axis: 'y',
