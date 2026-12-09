@@ -10,7 +10,7 @@ const TAP_MAX_MS = 700;
 const TAP_MAX_TRAVEL = 0.05;
 const RING_MIN = 16;
 const RING_MAX = 46;
-const UI_SELECTOR = '[data-add], #delete-object, #undo-action';
+const UI_SELECTOR = '[data-add], [data-color], #delete-object, #undo-action';
 
 const style = document.createElement('style');
 style.textContent = `
@@ -82,7 +82,7 @@ function ensureFrameStyle(doc) {
   if (doc.getElementById('gesture-ui-style')) return;
   const s = doc.createElement('style');
   s.id = 'gesture-ui-style';
-  s.textContent = '.gesture-hover{outline:2px solid #5CE1E6 !important;outline-offset:2px;filter:brightness(1.4)}';
+  s.textContent = '.gesture-hover{outline:3px solid #5CE1E6 !important;outline-offset:3px;filter:brightness(1.4);transform:scale(1.15)}';
   doc.head.appendChild(s);
 }
 
@@ -116,7 +116,7 @@ window.addEventListener('message', (event) => {
   selected = data.name || null;
   if (selected) {
     cursor.classList.remove('over');
-    feedback(`Selected ${prettyName(selected)}. Pinch it and move your hand to reposition it.`);
+    feedback(`Selected ${prettyName(selected)}. Pinch it and move your hand to reposition it, or pinch a colour swatch to recolour it.`);
   } else {
     feedback('Nothing selected.');
   }
@@ -185,8 +185,16 @@ function stepAxis(acc, step, onStep) {
 }
 
 function pressButton(btn) {
-  const label = (btn.textContent || '').trim().replace(/^\+\s*/, '');
+  const colorName = btn.dataset && btn.dataset.color;
   btn.click();
+  if (colorName) {
+    feedback(
+      selected ? `${prettyName(selected)} changed to ${colorName}.` : 'Select an object first, then pinch a colour.',
+      Boolean(selected)
+    );
+    return;
+  }
+  const label = (btn.textContent || '').trim().replace(/^\+\s*/, '');
   feedback(btn.dataset && btn.dataset.add ? `${label} added.` : `${label} done.`);
 }
 
