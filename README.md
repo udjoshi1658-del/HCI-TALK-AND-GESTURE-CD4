@@ -2,6 +2,8 @@
 An HCI group project exploring voice and hand gesture interactions for manipulating objects in a 3D virtual environment 
 https://github.com/udjoshi1658-del/HCI-TALK-AND-GESTURE-CD4.wiki.git        Project wiki
 
+https://hci-talk-and-gesture-cd4.udjoshi1658.workers.dev/    App Link
+
 # Talk & Gesture
 
 **Voice and hand control for a 3D room.**
