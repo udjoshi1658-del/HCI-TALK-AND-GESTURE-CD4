@@ -1,59 +1,156 @@
-# HCI-TALK-AND-GESTURE-CD4
-An HCI group project exploring voice and hand gesture interactions for manipulating objects in a 3D virtual environment 
-https://github.com/udjoshi1658-del/HCI-TALK-AND-GESTURE-CD4.wiki.git        Project wiki
+Talk & Gesture
+Voice and hand control for a 3D room.
 
-https://hci-talk-and-gesture-cd4.udjoshi1658.workers.dev/    App Link
+Talk & Gesture is a browser-based 3D room editor that you control with your voice and your hands. You say what you want ("select lamp", "move left two") and use a webcam-tracked hand to show where it goes. It is not meant to replace mouse and keyboard. It is an alternative for people who prefer a more active way of working in 3D.
 
-# Talk & Gesture
+Built as the group project for the Human-Computer Interaction module (LZSCC.241).
 
-**Voice and hand control for a 3D room.**
+Live app: https://hci-talk-and-gesture-cd4.udjoshi1658.workers.dev/
 
-Talk & Gesture is a 3D room editor you control with your voice and your hands: say what you want, then show where it goes. It is not meant to replace mouse and keyboard. It is an alternative for people who prefer a more active way of working in 3D.
+Project wiki: https://github.com/udjoshi1658-del/HCI-TALK-AND-GESTURE-CD4/wiki (weekly logs, test plans, results, contributions)
 
-Built as our group project for the Human–Computer Interaction module.
+What you can do
+Voice (type the same phrases in the command bar if you prefer)
 
-## Features
+Action	Example phrases
+Add	"add sofa", "add lamp"
+Select / deselect	"select table", "deselect"
+Move	"move left two", "move the lamp right 1.5", "move closer"
+Rotate	"rotate left", "rotate right 45", "rotate 90 degrees"
+Resize	"make bigger", "make it 50 percent bigger", "make smaller by 20 percent"
+Recolour	"change color to purple" (red, blue, green, yellow, white, black, purple, orange, brown)
+Delete / undo	"delete selected", "delete table", "undo"
+Gestures on/off	"pause", "resume"
+Objects are sofa, table and lamp. A number after the name picks a copy (for example "lamp 2"). Common mishearings (such as "couch" or "lamb") are accepted.
 
-- **Voice commands:** “add sofa”, “select lamp”, “rotate left”, or a colour name. You can also type a command in the command bar.
-- **Hand gestures:** aim at an object, then pinch and drag to move it or pinch and twist to rotate it.
-- **Voice + gesture:** select by voice, move by gesture, and give a thumbs-up to confirm.
-- **Furniture panel:** add a sofa, table or lamp, delete the selected object, undo, and recolour.
-- **Status line** showing how movement maps to the current camera view.
+Hand gestures (webcam; the cursor follows the centre of your palm)
 
-## Requirements
+Right-hand pinch: pinch over an object to grab it and move your hand to drag it. Moving your hand towards or away from the webcam moves the object in depth.
 
-- A webcam for hand tracking
-- A microphone for voice commands
+Pinch on a button: a quick pinch over a colour swatch or the Add, Delete and Undo buttons presses it.
 
-## Getting started
+Left-hand fist: close your left hand and move it to rotate the selected object. With nothing selected, it orbits the camera.
 
-Talk & Gesture runs in your web browser, so there is nothing to install.
+Both open palms: move your hands apart or together to zoom the camera.
 
-1. Open the app using the link at the top of this page.
-2. When your browser asks, allow access to your webcam and microphone.
+Thumbs up (hold): restores the selected object to its original position.
 
-## How to use
+On screen
 
-1. Click **Start webcam** to turn on hand tracking.
-2. Click **Start listening** and say a command, or type one in the command bar and press **Send**.
-3. Use the furniture panel on the right to add, delete, undo or recolour.
+Furniture panel: add a sofa, table or lamp, delete the selected object, undo, and recolour with the swatches.
 
-## User testing
+Commands menu: pick add, select, delete, colour and rotate from drop-downs without speaking.
 
-We tested the prototype in a pilot round and a final round. In the final round, five participants compared mouse & keyboard, voice only, and voice + gesture:
+Status line that shows how hand movement maps to the current camera view.
 
-- Voice + gesture was less tiring and lower in workload than voice only, and faster on every task timed in both.
-- Mouse & keyboard is still the fastest, and 4 of 5 participants preferred it.
-- The mean SUS score was 60.5, below the usability benchmark of 68.
+Developer console (below the page): graphics quality, drag sensitivity, a left/right hand swap for rear cameras, live hand and gesture readouts, and an event log.
 
-Full results, test plans and weekly logs are on the [project wiki](../../wiki). The final results are on [Final User Tests](../../wiki/Final-User-Tests).
+On phones the furniture panel is hidden and the layout adapts to the screen; the 3D view stays.
 
-## Known limitations
+Requirements
+A computer with a webcam and microphone.
 
-- Voice recognition struggles with some accents, and commands are fixed phrases.
-- Resizing objects with gestures didn’t work in the final tests.
-- Arms still get tired during longer sessions.
+Google Chrome (or another Chromium browser that supports the Web Speech API). Voice does not work in browsers without it.
 
-## Team
+An internet connection. Chrome sends speech to its own online speech service, and the hand-tracking library and model are downloaded from a CDN when you start the webcam.
 
+Allow camera and microphone access when the browser asks.
+
+Run it
+Online (nothing to install): open the live app link above.
+
+Locally (Ubuntu, macOS or Windows): the app is static files in public/, so any static web server works. Camera and microphone access needs localhost or HTTPS.
+
+bash
+git clone https://github.com/udjoshi1658-del/HCI-TALK-AND-GESTURE-CD4.git
+cd HCI-TALK-AND-GESTURE-CD4/public
+python3 -m http.server 8000
+Then open http://localhost:8000 in Chrome.
+
+To run it the way it is deployed (Cloudflare Workers with static assets, configured in wrangler.jsonc):
+
+bash
+npx wrangler dev
+First steps
+
+Click Start webcam and hold your hand in view (the preview shows tracking).
+
+Click Start listening and say "add sofa", then "select sofa".
+
+Pinch over the sofa with your right hand and move to drag it.
+
+Expected result: the sofa is added, highlighted when selected, and follows your hand while pinched. The command result and status messages appear above the command bar.
+
+Software and versions
+Part	Version / source
+3D editor	three.js ^0.187.0, built with Vite ^8.3.8 (source in 3d_model/, built output in public/editor/)
+Hand tracking	MediaPipe Tasks Vision 0.10.14 and Google's gesture recognizer model, loaded from CDN
+Speech	Browser Web Speech API (Chrome)
+Hosting	Cloudflare Workers with static assets (wrangler.jsonc)
+Project structure
+text
+public/            the web app (deployed)
+  index.html       page and layout
+  main.js          wires voice, tracking and the editor together
+  voice.js         speech recognition (Web Speech API)
+  voiceCommands.js turns spoken text into commands
+  gestures.js      MediaPipe hand tracking
+  gestureRecognizer.js  pinch, fist and open-palm classification
+  pointer.js       cursor, drag, depth and rotation from hand movement
+  gestureExtras.js two-palm zoom and thumbs-up restore
+  bridge.js        sends commands and gestures to the 3D editor
+  editor/          built 3D editor (iframe)
+3d_model/          source of the 3D editor (three.js + Vite)
+wrangler.jsonc     Cloudflare Workers configuration
+User testing
+We ran a pilot round and a final round, each with five participants, comparing mouse & keyboard, voice only, and voice + gesture on the same tasks.
+
+Pilot: every participant preferred mouse & keyboard, and voice + gesture was the most tiring condition (mean tiredness 7.4/10). All five SUS scores were below the usability benchmark of 68. The pilot led to the changes listed below.
+
+Final round: voice + gesture was less tiring and lower in workload than voice only, and faster on every task timed in both. Mouse & keyboard was still the fastest, and 4 of 5 participants preferred it. The mean SUS score was 60.5, below the benchmark of 68.
+
+Full results, test plans and weekly logs are on the project wiki, including Final User Tests.
+
+Changes made after the pilot
+The cursor now follows the palm centre instead of the index fingertip, so pointing is no longer mistaken for pinching, and pinching does not move the cursor.
+
+Pinch detection uses separate start and release thresholds and needs several consistent frames, which reduces accidental grabs and drift.
+
+Dragging works in three axes: sideways, up and down, and towards or away from the webcam.
+
+Resizing moved to voice ("make it 50 percent bigger") because the double-pinch gesture felt awkward.
+
+Voice commands accept spoken numbers, extra phrasings and common mishearings, and a typed command bar and Commands menu give a non-voice route to every command.
+
+A status line explains how movement maps to the current camera view.
+
+Left-hand fist rotation, two-palm zoom, thumbs-up restore, and a "pause" command were added.
+
+Known limitations
+Voice recognition struggles with some accents, and commands are fixed phrases.
+
+Resizing objects with gestures did not work in the final tests; resizing is by voice.
+
+Depth is estimated from how large your hand looks to the webcam, not measured, so it is imprecise.
+
+Arms get tired during longer sessions.
+
+Voice needs Chrome and an internet connection.
+
+Participants were mostly people with 3D experience, and there were only five per round, so results show trends, not proof.
+
+Privacy
+The webcam and microphone are used live only. This project does not record or store audio, video or images. Speech is converted to text by the browser's own speech service, which is why an internet connection is needed. The page also loads Cloudflare Web Analytics, which counts anonymous page visits.
+
+
+Credits and licence
+Gesture interaction patterns were adapted with reference to Hand2Robot by xlistenz (MIT licence).
+
+MediaPipe Tasks Vision and its gesture recognizer model are by Google and are loaded from their CDN at runtime.
+
+3D editor and furniture models: [Michaella].
+
+Licence: MIT (see LICENSE).
+
+Team
 Uday · Michaella · Egor · Kerem · Martin · Mohamad
