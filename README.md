@@ -1,3 +1,5 @@
+GitHub repository: https://github.com/udjoshi1658-del/HCI-TALK-AND-GESTURE-CD4
+
 # Talk & Gesture
 
 **Voice and hand control for a 3D room.**
@@ -132,6 +134,16 @@ The webcam and microphone are used live only. This project does not record or st
 
 Anonymised test data (task times, tiredness ratings, SUS scores and interview notes, identified only by participant number) is on the project wiki: [add the exact wiki page or `data/` folder]. No names, signed consent forms, photos or recordings are published.
 
+## AI-use statement
+
+We used Perplexity, Gemini, ChatGPT, Deepseek,  to suggest libraries and approaches for webcam-based
+hand tracking, including MediaPipe. We then looked up MediaPipe and consulted
+its documentation. We also used AI assistance to explore how to integrate
+the three.js editor with our voice and gesture controls and to troubleshoot
+parts of the code when they did not work.
+
+We also used Perplexity to help draft and organize parts of the report, format
+the document and check references.
 
 ## Credits and licence
 
